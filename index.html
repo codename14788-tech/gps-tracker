@@ -64,7 +64,6 @@
       0% { transform: scale(0.5); opacity: 0.9; }
       100% { transform: scale(1.6); opacity: 0; }
     }
-    /* Custom scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #0f172a; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
@@ -74,26 +73,40 @@
 <body class="h-screen flex flex-col overflow-hidden">
 
   <!-- Header -->
-  <header class="h-14 bg-slate-900/95 border-b border-slate-800 px-4 flex items-center justify-between shrink-0 z-20">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+  <header class="h-14 bg-slate-900/95 border-b border-slate-800 px-4 flex items-center justify-between shrink-0 z-20 gap-2">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
         <i data-lucide="radar" class="w-5 h-5"></i>
       </div>
-      <div>
+      <div class="truncate">
         <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
           GPS Live Tracker <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">Admin Hub</span>
         </h1>
-        <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+        <p class="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
           <span id="firebase-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
           <span id="firebase-status-text">Menyambung ke Firebase Live...</span>
         </p>
       </div>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Kawalan Auto-Padam (TTL) -->
+      <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-lg px-2 py-1 text-[11px]" title="Had masa tidak aktif sebelum auto-padam client LIVE">
+        <span class="text-slate-400">TTL:</span>
+        <select id="ttl-select" onchange="updateTtlSettings()" class="bg-transparent text-slate-200 focus:outline-none">
+          <option value="60" class="bg-slate-900">60s</option>
+          <option value="120" selected class="bg-slate-900">2m</option>
+          <option value="300" class="bg-slate-900">5m</option>
+        </select>
+        <label class="flex items-center gap-1 text-slate-300 cursor-pointer ml-1" title="Padam dokumen di Firestore juga apabila tamat tempoh">
+          <input id="ttl-delete-db" type="checkbox" onchange="updateTtlSettings()" class="accent-rose-500" />
+          <span>DB</span>
+        </label>
+      </div>
+
       <button onclick="openFindHubModal()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center gap-1.5 transition">
         <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
-        Sambung Find Hub
+        <span class="hidden md:inline">Sambung Find Hub</span>
       </button>
       <button onclick="toggleSimulation()" id="btn-sim" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 transition">
         <i data-lucide="play" class="w-3.5 h-3.5"></i>
@@ -114,15 +127,14 @@
       <div class="p-3 border-b border-slate-800 flex items-center justify-between">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
           <i data-lucide="car" class="w-3.5 h-3.5"></i>
-          Kenderaan & Client (<span id="vehicle-count">0</span>)
+          Kenderaan &amp; Client (<span id="vehicle-count">0</span>)
         </h2>
-        <span class="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-          Auto-Sync
+        <span id="ttl-indicator" class="text-[10px] text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+          TTL 120s
         </span>
       </div>
 
       <div id="vehicle-list" class="flex-1 overflow-y-auto p-2.5 space-y-2">
-        <!-- Populated by JS -->
         <div class="text-center py-8 text-slate-500 text-xs">
           Memuatkan data kenderaan...
         </div>
@@ -205,7 +217,7 @@
         </button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Atas faktor keselamatan & privasi Google, koordinat peranti daripada Find Hub tidak didedahkan melalui API awam. Anda boleh tampal koordinat atau pautan Google Maps di bawah untuk memaparkan lokasi tersebut terus ke peta ini.
+        Atas faktor keselamatan &amp; privasi Google, koordinat peranti daripada Find Hub tidak didedahkan melalui API awam. Anda boleh tampal koordinat atau pautan Google Maps di bawah untuk memaparkan lokasi tersebut terus ke peta ini.
       </p>
       <div class="space-y-3">
         <div>
@@ -231,9 +243,9 @@
   <!-- Firebase SDK (Modular v10) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, collection, onSnapshot, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-    // GANTIKAN konfigurasi ini dengan konfigurasi projek Firebase anda jika menggunakan projek sendiri
+    // GANTIKAN konfigurasi ini dengan konfigurasi projek Firebase anda (sama seperti client.html)
     const firebaseConfig = {
     apiKey: "AIzaSyDZ_YU0cceD-ITA87X9UyfibnBoeW4_bjQ",
     authDomain: "frttracking-e3b19.firebaseapp.com",
@@ -242,33 +254,55 @@
     messagingSenderId: "605282667999",
     appId: "1:605282667999:web:3fb992657a3e16689ac86a",
     measurementId: "G-DWZ5XNN5VN"
-  };
+    };
 
     try {
       const app = initializeApp(firebaseConfig);
       const db = getFirestore(app);
 
-      // Mendengar koleksi 'vehicles' yang dikemas kini oleh client.html secara live
+      window.deleteVehicleDoc = async (id) => {
+        try {
+          await deleteDoc(doc(db, "vehicles", id));
+        } catch (err) {
+          window.addLog(`Gagal padam DB (${id}): ${err.message}`);
+        }
+      };
+
       onSnapshot(collection(db, "vehicles"), (snapshot) => {
         document.getElementById('firebase-status-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
         document.getElementById('firebase-status-text').innerText = "Firebase Live Disambungkan";
 
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          if (data.lat && data.lng) {
+        snapshot.docChanges().forEach((change) => {
+          const id = change.doc.id;
+          if (change.type === "removed") {
+            window.removeVehicle(id, "Dibuang dari Firestore", false);
+            return;
+          }
+
+          const data = change.doc.data();
+          if (data.status === "offline") {
+            window.removeVehicle(id, "Client offline", false);
+            return;
+          }
+
+          if (data.lat !== undefined && data.lng !== undefined) {
+            const updatedDate = data.updatedAt
+              ? new Date(data.updatedAt.seconds ? data.updatedAt.seconds * 1000 : data.updatedAt)
+              : new Date();
+
             window.upsertVehicle({
-              id: doc.id,
-              name: data.name || `Client ${doc.id}`,
+              id,
+              name: data.name || `Client ${id}`,
               lat: Number(data.lat),
               lng: Number(data.lng),
-              speed: data.speed || 0,
-              battery: data.battery !== undefined ? `${data.battery}%` : 'N/A',
-              source: 'LIVE',
-              updatedAt: data.updatedAt ? new Date(data.updatedAt.seconds ? data.updatedAt.seconds * 1000 : data.updatedAt) : new Date()
+              speed: Number(data.speed || 0),
+              battery: data.battery !== undefined && data.battery !== 'N/A' ? `${data.battery}%` : 'N/A',
+              source: data.source || 'LIVE',
+              updatedAt: updatedDate
             });
           }
         });
-      }, (error) => {
+      }, () => {
         document.getElementById('firebase-status-dot').className = "w-2 h-2 rounded-full bg-amber-400";
         document.getElementById('firebase-status-text').innerText = "Mod Tempatan / Demo (Konfigurasi Firebase diperlukan)";
         window.addLog("Info: Menggunakan mod simulasi tempatan.");
@@ -283,11 +317,9 @@
   <script>
     lucide.createIcons();
 
-    // Inisialisasi Peta Leaflet (Berpusat di Kuala Lumpur)
     const map = L.map('map', { zoomControl: false }).setView([3.1390, 101.6869], 13);
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    // Lapisan Peta Esri (Stabil & Mesra iframe, elak ralat Access Blocked)
     const layers = {
       dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
@@ -316,12 +348,14 @@
       });
     }
 
-    // Pengurusan Data Kenderaan
     const vehicles = {};
     const markers = {};
     const trails = {};
     let selectedId = null;
     let simTimer = null;
+
+    let inactiveTimeoutSec = 120;
+    let deleteFromDbOnExpire = false;
 
     function addLog(msg) {
       const log = document.getElementById('activity-log');
@@ -332,7 +366,15 @@
     }
     window.addLog = addLog;
 
-    function createIcon(source, color) {
+    function updateTtlSettings() {
+      inactiveTimeoutSec = Number(document.getElementById('ttl-select').value) || 120;
+      deleteFromDbOnExpire = document.getElementById('ttl-delete-db').checked;
+      document.getElementById('ttl-indicator').textContent = `TTL ${inactiveTimeoutSec}s${deleteFromDbOnExpire ? ' + DB' : ''}`;
+      addLog(`TTL tidak aktif: ${inactiveTimeoutSec}s (Padam DB: ${deleteFromDbOnExpire ? 'YA' : 'TIDAK'}).`);
+      pruneInactiveVehicles();
+    }
+
+    function createIcon(color) {
       return L.divIcon({
         className: 'vehicle-marker',
         html: `
@@ -347,13 +389,11 @@
     }
 
     function upsertVehicle(v) {
-      const isNew = !vehicles[v.id];
       vehicles[v.id] = v;
-
       const color = v.source === 'LIVE' ? '#10b981' : (v.source === 'FINDHUB' ? '#3b82f6' : '#f59e0b');
 
       if (!markers[v.id]) {
-        markers[v.id] = L.marker([v.lat, v.lng], { icon: createIcon(v.source, color) }).addTo(map);
+        markers[v.id] = L.marker([v.lat, v.lng], { icon: createIcon(color) }).addTo(map);
         markers[v.id].on('click', () => selectVehicle(v.id));
         trails[v.id] = L.polyline([[v.lat, v.lng]], { color, weight: 2.5, opacity: 0.65, dashArray: '4 4' }).addTo(map);
         addLog(`Peranti baharu dikesan: <span class="text-white">${v.name}</span>`);
@@ -369,6 +409,49 @@
     }
     window.upsertVehicle = upsertVehicle;
 
+    function removeVehicle(id, reason = 'Tidak aktif', syncDb = false) {
+      if (!vehicles[id] && !markers[id]) return;
+
+      if (markers[id]) {
+        map.removeLayer(markers[id]);
+        delete markers[id];
+      }
+      if (trails[id]) {
+        map.removeLayer(trails[id]);
+        delete trails[id];
+      }
+      delete vehicles[id];
+
+      if (selectedId === id) {
+        closeTelemetry();
+      }
+
+      renderList();
+      addLog(`Auto-padam <span class="text-rose-400">${id}</span> (${reason}).`);
+
+      if (syncDb && deleteFromDbOnExpire && typeof window.deleteVehicleDoc === 'function') {
+        window.deleteVehicleDoc(id);
+      }
+    }
+    window.removeVehicle = removeVehicle;
+
+    function pruneInactiveVehicles() {
+      const now = Date.now();
+      const limitMs = inactiveTimeoutSec * 1000;
+
+      Object.keys(vehicles).forEach((id) => {
+        const v = vehicles[id];
+        if (v.source !== 'LIVE') return;
+
+        const lastMs = v.updatedAt instanceof Date ? v.updatedAt.getTime() : new Date(v.updatedAt).getTime();
+        if (Number.isFinite(lastMs) && now - lastMs > limitMs) {
+          removeVehicle(id, `melebihi ${inactiveTimeoutSec}s`, true);
+        }
+      });
+
+      renderList();
+    }
+
     function renderList() {
       const list = document.getElementById('vehicle-list');
       const keys = Object.keys(vehicles);
@@ -379,6 +462,7 @@
         return;
       }
 
+      const now = Date.now();
       list.innerHTML = keys.map(id => {
         const v = vehicles[id];
         const active = selectedId === id;
@@ -386,11 +470,21 @@
           ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
           : (v.source === 'FINDHUB' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-amber-500/20 text-amber-400 border-amber-500/30');
 
+        let ttlText = '';
+        if (v.source === 'LIVE' && v.updatedAt) {
+          const elapsedSec = Math.floor((now - new Date(v.updatedAt).getTime()) / 1000);
+          const remSec = Math.max(0, inactiveTimeoutSec - elapsedSec);
+          ttlText = `<span class="text-[10px] text-amber-300/90">TTL ${remSec}s</span>`;
+        }
+
         return `
           <button onclick="selectVehicle('${v.id}')" class="w-full text-left p-2.5 rounded-lg border transition ${active ? 'bg-slate-800 border-emerald-500/50' : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'}">
-            <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center justify-between mb-1 gap-1">
               <span class="text-xs font-semibold text-white truncate">${v.name}</span>
-              <span class="text-[9px] px-1.5 py-0.5 rounded font-bold border ${badgeClass}">${v.source}</span>
+              <div class="flex items-center gap-1 shrink-0">
+                ${ttlText}
+                <span class="text-[9px] px-1.5 py-0.5 rounded font-bold border ${badgeClass}">${v.source}</span>
+              </div>
             </div>
             <div class="flex items-center justify-between text-[11px] text-slate-400">
               <span>${v.speed} km/j</span>
@@ -418,7 +512,7 @@
       document.getElementById('tel-speed').innerText = `${v.speed} km/j`;
       document.getElementById('tel-battery').innerText = v.battery || 'N/A';
       document.getElementById('tel-coords').innerText = `${v.lat.toFixed(6)}, ${v.lng.toFixed(6)}`;
-      document.getElementById('tel-updated').innerText = v.updatedAt ? v.updatedAt.toLocaleTimeString('ms-MY') : 'Baru sahaja';
+      document.getElementById('tel-updated').innerText = v.updatedAt ? new Date(v.updatedAt).toLocaleTimeString('ms-MY') : 'Baru sahaja';
       document.getElementById('tel-gmaps').href = `https://www.google.com/maps?q=${v.lat},${v.lng}`;
     }
 
@@ -428,7 +522,6 @@
       renderList();
     }
 
-    // Simulasi Demo Kenderaan di Kuala Lumpur
     function toggleSimulation() {
       const btn = document.getElementById('btn-sim');
       if (simTimer) {
@@ -445,6 +538,7 @@
         simTimer = setInterval(() => {
           ['DEMO-01', 'DEMO-02'].forEach(id => {
             const v = vehicles[id];
+            if (!v) return;
             upsertVehicle({
               ...v,
               lat: v.lat + (Math.random() - 0.48) * 0.0012,
@@ -461,7 +555,6 @@
       lucide.createIcons();
     }
 
-    // Jejak Lokasi Peranti Semasa (Geolocation API)
     function trackMyDevice() {
       if (!navigator.geolocation) return alert('Pelayar tidak menyokong Geolocation.');
       addLog("Meminta lokasi GPS peranti...");
@@ -483,7 +576,6 @@
       });
     }
 
-    // Modal Find Hub
     function openFindHubModal() { document.getElementById('findhub-modal').classList.remove('hidden'); }
     function closeFindHubModal() { document.getElementById('findhub-modal').classList.add('hidden'); }
     function importFindHub() {
@@ -500,7 +592,8 @@
       addLog(`Lokasi Find Hub diimport: <span class="text-blue-400">${name}</span>`);
     }
 
-    // Mula dengan 1 contoh kenderaan awal supaya peta tidak kosong
+    setInterval(pruneInactiveVehicles, 5000);
+
     upsertVehicle({
       id: 'DEMO-01',
       name: 'Honda Civic (WXX 4821)',
@@ -511,7 +604,7 @@
       source: 'DEMO',
       updatedAt: new Date()
     });
-    addLog("Sistem sedia. Peta Esri Dark Gray dimuatkan.");
+    addLog("Sistem sedia. Auto-padam TTL aktif untuk client LIVE.");
   </script>
 </body>
 </html>
