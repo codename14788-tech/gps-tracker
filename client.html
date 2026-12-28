@@ -1,687 +1,348 @@
 <!DOCTYPE html>
 <html lang="ms" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>GPS Tracker Client | MyTrack Live</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPS Tracker Client — Peranti Android</title>
 
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace']
-                    },
-                    colors: {
-                        slate: {
-                            850: '#151e2e',
-                            950: '#0b1120'
-                        }
-                    }
-                }
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              900: '#0f172a',
+              950: '#080d17',
             }
+          }
         }
-    </script>
+      }
+    }
+  </script>
 
-    <!-- Google Fonts: Inter & JetBrains Mono -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Font Awesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <!-- Leaflet.js CSS & JS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
 
-    <style>
-        body {
-            background-color: #0b1120;
-            color: #e2e8f0;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        /* Fallback grid gelap untuk peta mini */
-        #mini-map {
-            background-color: #0f172a;
-            background-image: 
-                linear-gradient(rgba(30, 41, 59, 0.4) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(30, 41, 59, 0.4) 1px, transparent 1px);
-            background-size: 28px 28px;
-        }
-
-        @keyframes pulseRing {
-            0% { transform: scale(1); opacity: 0.9; }
-            70% { transform: scale(2.4); opacity: 0; }
-            100% { transform: scale(2.4); opacity: 0; }
-        }
-        .pulse-ring {
-            animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-        }
-
-        /* Kustomisasi Scrollbar */
-        ::-webkit-scrollbar {
-            width: 5px;
-            height: 5px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0f172a;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155;
-            border-radius: 3px;
-        }
-    </style>
+  <style>
+    body {
+      background-color: #080d17;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col items-center bg-slate-950 text-slate-100 antialiased pb-8">
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
 
-    <!-- Notifikasi Toast (Pengganti alert()) -->
-    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
-
-    <!-- Bekas Utama Mobile-First -->
-    <div class="w-full max-w-md mx-auto flex flex-col gap-4 px-4 pt-4">
-
-        <!-- Header Aplikasi Client -->
-        <header class="flex items-center justify-between bg-slate-900/90 backdrop-blur border border-slate-800 rounded-2xl p-3.5 shadow-lg">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-                    <i class="fa-solid fa-satellite-dish text-white text-lg"></i>
-                </div>
-                <div>
-                    <h1 class="text-base font-bold text-white leading-tight">MyTrack Client</h1>
-                    <p class="text-[11px] text-slate-400">Penjejak GPS Peranti Android</p>
-                </div>
-            </div>
-            <!-- Indikator Status Sambungan -->
-            <div id="status-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300">
-                <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-                <span id="status-text">Berhenti</span>
-            </div>
-        </header>
-
-        <!-- Maklumat Peranti / Kenderaan -->
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
-            <div class="flex items-center justify-between">
-                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <i class="fa-solid fa-id-card text-cyan-400"></i> Identiti Kenderaan / Peranti
-                </h2>
-                <span id="cloud-status" class="text-[10px] font-mono text-amber-400 flex items-center gap-1">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i> Menyambung Awan...
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label for="input-plate" class="block text-[11px] text-slate-400 mb-1">ID Peranti / No. Plat</label>
-                    <input id="input-plate" type="text" placeholder="Contoh: VAB-8821" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-xl px-3 py-2.5 text-sm font-mono uppercase text-white outline-none placeholder-slate-600 transition">
-                </div>
-                <div>
-                    <label for="input-driver" class="block text-[11px] text-slate-400 mb-1">Nama Pemandu</label>
-                    <input id="input-driver" type="text" placeholder="Contoh: Ahmad Faizal" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none placeholder-slate-600 transition">
-                </div>
-            </div>
-        </section>
-
-        <!-- Kawalan Utama: Mula / Henti Jejak -->
-        <section class="grid grid-cols-2 gap-3">
-            <button id="btn-start" onclick="startTracking()" class="col-span-1 py-4 px-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 active:scale-[0.98] text-white font-bold text-sm shadow-xl shadow-emerald-900/40 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer">
-                <i class="fa-solid fa-play text-xl"></i>
-                <span>MULA JEJAK (LIVE)</span>
-            </button>
-            <button id="btn-stop" onclick="stopTracking()" disabled class="col-span-1 py-4 px-3 rounded-2xl bg-slate-800 border border-slate-700 text-slate-500 font-bold text-sm flex flex-col items-center justify-center gap-1.5 transition cursor-not-allowed">
-                <i class="fa-solid fa-stop text-xl"></i>
-                <span>HENTI JEJAK</span>
-            </button>
-        </section>
-
-        <!-- Suis Togol: Kekalkan Skrin Hidup & Mod Simulasi -->
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-lg">
-            <!-- Togol Screen Wake Lock -->
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
-                        <i class="fa-solid fa-mobile-screen"></i>
-                    </div>
-                    <div>
-                        <div class="text-xs font-semibold text-white">Kekalkan Skrin Hidup</div>
-                        <div class="text-[10px] text-slate-400">Elak telefon tidur semasa menjejak (Wake Lock)</div>
-                    </div>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                    <input id="toggle-wakelock" type="checkbox" class="sr-only peer" onchange="handleWakeLockToggle(this.checked)">
-                    <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
-                </label>
-            </div>
-
-            <div class="border-t border-slate-800"></div>
-
-            <!-- Togol Mod Simulasi (Demo) -->
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center">
-                        <i class="fa-solid fa-route"></i>
-                    </div>
-                    <div>
-                        <div class="text-xs font-semibold text-white">Mod Simulasi (Demo KL)</div>
-                        <div class="text-[10px] text-slate-400">Uji penghantaran lokasi palsu tanpa isyarat GPS</div>
-                    </div>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                    <input id="toggle-sim" type="checkbox" class="sr-only peer" onchange="handleSimToggle(this.checked)">
-                    <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
-                </label>
-            </div>
-        </section>
-
-        <!-- Papan Telemetri Langsung (Live Telemetry) -->
-        <section class="grid grid-cols-2 gap-3">
-            <!-- Kelajuan -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Kelajuan</span>
-                    <i class="fa-solid fa-gauge-high text-cyan-400"></i>
-                </div>
-                <div class="mt-1 font-mono">
-                    <span id="tel-speed" class="text-2xl font-extrabold text-white">0</span>
-                    <span class="text-xs text-slate-400">km/j</span>
-                </div>
-            </div>
-
-            <!-- Ketepatan GPS -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Ketepatan GPS</span>
-                    <i class="fa-solid fa-crosshairs text-emerald-400"></i>
-                </div>
-                <div class="mt-1 font-mono">
-                    <span id="tel-accuracy" class="text-2xl font-extrabold text-white">--</span>
-                    <span class="text-xs text-slate-400">meter</span>
-                </div>
-            </div>
-
-            <!-- Koordinat Terkini -->
-            <div class="col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
-                <div>
-                    <div class="text-[11px] text-slate-400">Koordinat (Latitud, Longitud)</div>
-                    <div id="tel-coords" class="text-sm font-mono font-semibold text-cyan-400 mt-0.5">Menunggu isyarat GPS...</div>
-                </div>
-                <div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center shrink-0">
-                    <i class="fa-solid fa-location-dot"></i>
-                </div>
-            </div>
-
-            <!-- Paras Bateri -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Bateri Peranti</span>
-                    <i id="tel-battery-icon" class="fa-solid fa-battery-three-quarters text-emerald-400"></i>
-                </div>
-                <div class="mt-1 font-mono flex items-baseline gap-1">
-                    <span id="tel-battery" class="text-xl font-bold text-white">--</span>
-                    <span class="text-xs text-slate-400">%</span>
-                </div>
-            </div>
-
-            <!-- Kaunter Ping & Masa -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Ping Dihantar</span>
-                    <i class="fa-solid fa-tower-broadcast text-purple-400"></i>
-                </div>
-                <div class="mt-1 flex items-baseline justify-between">
-                    <span id="tel-pings" class="text-xl font-bold font-mono text-white">0</span>
-                    <span id="tel-time" class="text-[10px] font-mono text-slate-400">--:--:--</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- Peta Mini Interaktif (Esri ArcGIS World Dark Gray) -->
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
-            <div class="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between">
-                <span class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <i class="fa-solid fa-map-location-dot text-cyan-400"></i> Lokasi Semasa
-                </span>
-                <span class="text-[10px] font-mono text-slate-500">Esri Dark Gray</span>
-            </div>
-            <div id="mini-map" class="w-full h-56 z-10"></div>
-        </section>
-
-        <!-- Log Penghantaran Data -->
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
-            <div class="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between">
-                <span class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <i class="fa-solid fa-terminal text-emerald-400"></i> Log Penghantaran Data
-                </span>
-                <button onclick="clearLogs()" class="text-[10px] text-slate-400 hover:text-white transition">Kosongkan</button>
-            </div>
-            <div id="log-container" class="h-36 overflow-y-auto p-2.5 space-y-1.5 text-[11px] font-mono bg-slate-950/60">
-                <!-- Log akan dipaparkan di sini -->
-            </div>
-        </section>
-
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-5">
+    <!-- Header -->
+    <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <i data-lucide="smartphone" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-white">GPS Tracker Client</h1>
+          <p id="auth-status" class="text-xs text-amber-400">Menyambung ke Firebase...</p>
+        </div>
+      </div>
+      <span id="live-pill" class="text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+        OFFLINE
+      </span>
     </div>
 
-    <!-- Logik Aplikasi & Integrasi Awan (Firebase) -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    <!-- Tetapan Peranti -->
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Nama Kenderaan / Peranti</label>
+        <input id="device-name" type="text" value="Android Tracker 01" class="w-full px-3 py-2 text-sm rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" />
+      </div>
 
-        // ==========================================
-        // 1. KONFIGURASI PENYIMPANAN AWAN (FIREBASE)
-        // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        let db = null;
-        let auth = null;
-        let currentUser = null;
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">ID Peranti (Dokumen)</label>
+          <input id="device-id" type="text" class="w-full px-3 py-2 text-xs font-mono rounded-lg bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Selang Hantar (saat)</label>
+          <select id="interval-sec" class="w-full px-3 py-2 text-xs rounded-lg bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="3000">3 saat</option>
+            <option value="5000" selected>5 saat</option>
+            <option value="10000">10 saat</option>
+            <option value="30000">30 saat</option>
+          </select>
+        </div>
+      </div>
 
-        async function initCloud() {
-            const statusEl = document.getElementById('cloud-status');
-            try {
-                if (typeof __firebase_config === 'undefined') {
-                    statusEl.innerHTML = `<i class="fa-solid fa-cloud-slash"></i> Mod Tempatan`;
-                    statusEl.className = 'text-[10px] font-mono text-slate-400 flex items-center gap-1';
-                    addLog('Konfigurasi awan tiada. Aplikasi berjalan dalam mod tempatan.', 'warning');
-                    return;
-                }
+      <!-- Togol Simulasi -->
+      <label class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+        <div>
+          <span class="text-xs font-medium text-white block">Mod Simulasi (Demo KL)</span>
+          <span class="text-[11px] text-slate-400">Gunakan jika menguji di PC tanpa GPS</span>
+        </div>
+        <input id="sim-toggle" type="checkbox" class="w-4 h-4 accent-emerald-500" />
+      </label>
 
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                db = getFirestore(app);
-                auth = getAuth(app);
+      <!-- Wake Lock -->
+      <label class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5 cursor-pointer">
+        <div>
+          <span class="text-xs font-medium text-white block">Kekalkan Skrin Hidup (Wake Lock)</span>
+          <span class="text-[11px] text-slate-400">Mengelakkan Android tidur semasa menjejak</span>
+        </div>
+        <input id="wakelock-toggle" type="checkbox" checked class="w-4 h-4 accent-emerald-500" />
+      </label>
+    </div>
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                }
+    <!-- Telemetri -->
+    <div class="grid grid-cols-2 gap-2.5 text-xs">
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <span class="text-[10px] text-slate-400 block">Koordinat</span>
+        <span id="tel-coords" class="font-mono text-slate-100 text-[11px]">-</span>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <span class="text-[10px] text-slate-400 block">Kelajuan / Ketepatan</span>
+        <span id="tel-speed" class="font-semibold text-emerald-400 text-[11px]">0 km/j · -</span>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <span class="text-[10px] text-slate-400 block">Bateri</span>
+        <span id="tel-battery" class="font-semibold text-sky-400 text-[11px]">-</span>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <span class="text-[10px] text-slate-400 block">Hantaran Terakhir</span>
+        <span id="tel-last" class="text-slate-300 text-[11px]">Belum dihantar</span>
+      </div>
+    </div>
 
-                statusEl.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i> Awan Aktif`;
-                statusEl.className = 'text-[10px] font-mono text-emerald-400 flex items-center gap-1';
-                addLog('Berjaya disambungkan ke pangkalan data awan.', 'success');
-            } catch (err) {
-                statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Ralat Awan`;
-                statusEl.className = 'text-[10px] font-mono text-rose-400 flex items-center gap-1';
-                addLog('Ralat sambungan awan: ' + err.message, 'error');
-            }
+    <!-- Butang Kawalan -->
+    <div class="flex gap-2.5">
+      <button id="btn-start" type="button" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition">
+        <i data-lucide="play" class="w-4 h-4"></i>
+        Mula Live Tracking
+      </button>
+      <button id="btn-stop" type="button" disabled class="px-4 py-3 rounded-xl bg-slate-800 text-slate-400 text-sm font-semibold disabled:opacity-50 hover:bg-rose-600 hover:text-white transition">
+        Henti
+      </button>
+    </div>
+
+    <!-- Log Ringkas -->
+    <div id="log-box" class="h-24 overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-slate-400 space-y-1">
+      <div>Sedia. Masukkan firebaseConfig anda di dalam kod sebelum muat naik.</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    lucide.createIcons();
+
+    // ==========================================
+    // 1. MASUKKAN API / KONFIGURASI FIREBASE ANDA DI SINI
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    let currentUser = null;
+
+    // UI References
+    const authStatusEl = document.getElementById('auth-status');
+    const livePillEl = document.getElementById('live-pill');
+    const deviceNameEl = document.getElementById('device-name');
+    const deviceIdEl = document.getElementById('device-id');
+    const intervalEl = document.getElementById('interval-sec');
+    const simToggleEl = document.getElementById('sim-toggle');
+    const wakeLockToggleEl = document.getElementById('wakelock-toggle');
+    const btnStart = document.getElementById('btn-start');
+    const btnStop = document.getElementById('btn-stop');
+    const logBox = document.getElementById('log-box');
+
+    function logMsg(msg, isError = false) {
+      const time = new Date().toLocaleTimeString('ms-MY', { hour12: false });
+      const line = document.createElement('div');
+      line.className = isError ? 'text-rose-400' : 'text-slate-300';
+      line.textContent = `[${time}] ${msg}`;
+      logBox.prepend(line);
+    }
+
+    // Jana & simpan ID unik peranti dalam localStorage
+    const savedId = localStorage.getItem('gps_client_device_id');
+    const generatedId = savedId || ('AND-' + Math.random().toString(36).substring(2, 8).toUpperCase());
+    localStorage.setItem('gps_client_device_id', generatedId);
+    deviceIdEl.value = generatedId;
+
+    // Autentikasi (Custom Token jika ada, selain itu Anonymous Auth)
+    async function ensureAuth() {
+      if (currentUser) return currentUser;
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
         }
+        authStatusEl.textContent = `Disambungkan (${currentUser.uid.slice(0, 6)}...)`;
+        authStatusEl.className = 'text-xs text-emerald-400';
+        return currentUser;
+      } catch (err) {
+        authStatusEl.textContent = 'Auth gagal — semak Firebase Console';
+        authStatusEl.className = 'text-xs text-rose-400';
+        logMsg(`Ralat Auth: ${err.message}`, true);
+        return null;
+      }
+    }
 
-        // Fungsi menghantar lokasi ke pangkalan data awan
-        async function broadcastLocation(payload) {
-            if (!db || !currentUser) return;
-            try {
-                const safeId = payload.deviceId.replace(/[^a-zA-Z0-9_-]/g, '_').toUpperCase();
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_vehicles', safeId);
-                await setDoc(docRef, payload, { merge: true });
-            } catch (err) {
-                addLog('Gagal menyiarkan lokasi ke awan: ' + err.message, 'error');
-            }
+    ensureAuth();
+
+    // Bateri (jika disokong pelayar)
+    async function getBatteryPercent() {
+      try {
+        if (navigator.getBattery) {
+          const b = await navigator.getBattery();
+          return Math.round(b.level * 100);
         }
+      } catch (_) {}
+      return null;
+    }
 
-        // ==========================================
-        // 2. PEMBOLEH UBAH KEADAAN & PETA MINI
-        // ==========================================
-        let miniMap, deviceMarker, accuracyCircle;
-        let isTracking = false;
-        let isSimMode = false;
-        let watchId = null;
-        let simInterval = null;
-        let wakeLock = null;
-        let pingCount = 0;
-        let deviceBattery = 100;
+    // Wake Lock (kekalkan skrin hidup di Android)
+    let wakeLockSentinel = null;
+    async function requestWakeLock() {
+      if (!wakeLockToggleEl.checked || !('wakeLock' in navigator)) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        logMsg('Wake Lock aktif (skrin tidak akan padam).');
+      } catch (err) {
+        logMsg(`Wake Lock tidak aktif: ${err.message}`);
+      }
+    }
 
-        // Laluan simulasi sekitar Kuala Lumpur (KLCC -> Bukit Bintang -> KL Sentral)
-        const klRoute = [
-            [3.1579, 101.7116],
-            [3.1545, 101.7120],
-            [3.1466, 101.7110],
-            [3.1420, 101.7030],
-            [3.1342, 101.6861],
-            [3.1390, 101.6820],
-            [3.1485, 101.6935],
-            [3.1552, 101.7055]
-        ];
-        let routeIdx = 0;
-        let routeProgress = 0;
+    async function releaseWakeLock() {
+      if (wakeLockSentinel) {
+        try { await wakeLockSentinel.release(); } catch (_) {}
+        wakeLockSentinel = null;
+      }
+    }
 
-        function initMiniMap() {
-            miniMap = L.map('mini-map', {
-                center: [3.1478, 101.6953],
-                zoom: 13,
-                zoomControl: false,
-                attributionControl: false
-            });
+    // Penghantaran ke Firestore koleksi 'vehicles'
+    let simLat = 3.1390;
+    let simLng = 101.6869;
+    let watchId = null;
+    let timerId = null;
+    let isRunning = false;
 
-            // Menggunakan Esri ArcGIS World Dark Gray (stabil & tiada Access Blocked)
-            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 16
-            }).addTo(miniMap);
+    async function sendLocation(lat, lng, speedKmh = 0, accuracyM = null) {
+      const deviceId = (deviceIdEl.value || generatedId).trim();
+      const name = (deviceNameEl.value || 'Android Tracker').trim();
+      const battery = await getBatteryPercent();
 
-            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 16
-            }).addTo(miniMap);
+      document.getElementById('tel-coords').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      document.getElementById('tel-speed').textContent = `${speedKmh} km/j · ${accuracyM !== null ? Math.round(accuracyM) + 'm' : 'SIM'}`;
+      document.getElementById('tel-battery').textContent = battery !== null ? `${battery}%` : 'N/A';
 
-            const customIcon = L.divIcon({
-                className: 'client-marker',
-                html: `
-                    <div class="relative flex items-center justify-center w-8 h-8">
-                        <span class="pulse-ring absolute w-full h-full rounded-full bg-cyan-400"></span>
-                        <div class="relative w-6 h-6 rounded-full border-2 border-white bg-cyan-500 shadow-lg flex items-center justify-center text-slate-950">
-                            <i class="fa-solid fa-location-arrow text-[10px]"></i>
-                        </div>
-                    </div>
-                `,
-                iconSize: [32, 32],
-                iconAnchor: [16, 16]
-            });
+      if (firebaseConfig.projectId === 'YOUR_PROJECT_ID') {
+        logMsg('Amaran: firebaseConfig masih placeholder. Data tidak dihantar ke awan.', true);
+        return;
+      }
 
-            deviceMarker = L.marker([3.1478, 101.6953], { icon: customIcon }).addTo(miniMap);
-            accuracyCircle = L.circle([3.1478, 101.6953], {
-                radius: 20,
-                color: '#06b6d4',
-                fillColor: '#06b6d4',
-                fillOpacity: 0.15,
-                weight: 1
-            }).addTo(miniMap);
-        }
+      try {
+        await ensureAuth();
+        await setDoc(
+          doc(db, 'vehicles', deviceId),
+          {
+            name,
+            lat: Number(lat),
+            lng: Number(lng),
+            speed: Number(speedKmh),
+            battery: battery !== null ? battery : 'N/A',
+            accuracy: accuracyM !== null ? Math.round(accuracyM) : null,
+            ownerUid: currentUser ? currentUser.uid : null,
+            source: 'LIVE',
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+        const nowStr = new Date().toLocaleTimeString('ms-MY', { hour12: false });
+        document.getElementById('tel-last').textContent = nowStr;
+        logMsg(`Dihantar ke vehicles/${deviceId} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+      } catch (err) {
+        logMsg(`Gagal hantar Firestore: ${err.message}`, true);
+      }
+    }
 
-        // ==========================================
-        // 3. PENJEJAKAN GPS SEBENAR & SIMULASI
-        // ==========================================
-        function loadSavedIdentity() {
-            try {
-                const savedPlate = localStorage.getItem('mytrack_plate');
-                const savedDriver = localStorage.getItem('mytrack_driver');
-                if (savedPlate) document.getElementById('input-plate').value = savedPlate;
-                if (savedDriver) document.getElementById('input-driver').value = savedDriver;
-            } catch (e) {}
-        }
+    async function startTracking() {
+      if (isRunning) return;
+      isRunning = true;
+      btnStart.disabled = true;
+      btnStop.disabled = false;
+      livePillEl.textContent = 'LIVE';
+      livePillEl.className = 'text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
 
-        function saveIdentity() {
-            const plate = document.getElementById('input-plate').value.trim().toUpperCase();
-            const driver = document.getElementById('input-driver').value.trim();
-            try {
-                localStorage.setItem('mytrack_plate', plate);
-                localStorage.setItem('mytrack_driver', driver);
-            } catch (e) {}
-            return { plate: plate || 'ANDROID-01', driver: driver || 'Pemandu' };
-        }
+      await requestWakeLock();
+      const intervalMs = Number(intervalEl.value) || 5000;
 
-        window.startTracking = function() {
-            const { plate, driver } = saveIdentity();
-            if (!plate) {
-                showToast('Sila masukkan ID Peranti / No. Plat terlebih dahulu.', 'warning');
-                return;
-            }
-
-            isTracking = true;
-            updateControlButtons(true);
-            updateStatusUI('Menunggu GPS...', 'bg-amber-400 animate-pulse', 'text-amber-300');
-            addLog(`Memulakan penjejakan untuk ${plate} (${driver})...`, 'info');
-
-            // Aktifkan Wake Lock secara automatik jika togol dihidupkan
-            if (document.getElementById('toggle-wakelock').checked) {
-                requestWakeLock();
-            }
-
-            if (isSimMode) {
-                startSimulationMode(plate, driver);
-            } else {
-                startRealGPS(plate, driver);
-            }
+      if (simToggleEl.checked) {
+        logMsg('Mod Simulasi KL dimulakan.');
+        const tick = () => {
+          simLat += (Math.random() - 0.48) * 0.0012;
+          simLng += (Math.random() - 0.48) * 0.0012;
+          const speed = Math.floor(20 + Math.random() * 50);
+          sendLocation(simLat, simLng, speed, 12);
         };
-
-        window.stopTracking = function() {
-            isTracking = false;
-            if (watchId !== null) {
-                navigator.geolocation.clearWatch(watchId);
-                watchId = null;
-            }
-            if (simInterval !== null) {
-                clearInterval(simInterval);
-                simInterval = null;
-            }
-
-            updateControlButtons(false);
-            updateStatusUI('Berhenti', 'bg-slate-500', 'text-slate-300');
-            addLog('Penjejakan dihentikan oleh pengguna.', 'warning');
-            showToast('Penjejakan telah dihentikan.', 'info');
-        };
-
-        function startRealGPS(plate, driver) {
-            if (!navigator.geolocation) {
-                showToast('Pelayar peranti ini tidak menyokong GPS (Geolocation).', 'error');
-                stopTracking();
-                return;
-            }
-
-            watchId = navigator.geolocation.watchPosition(
-                (pos) => {
-                    const lat = pos.coords.latitude;
-                    const lng = pos.coords.longitude;
-                    const speedKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
-                    const accuracy = Math.round(pos.coords.accuracy || 0);
-
-                    processLocationUpdate(plate, driver, lat, lng, speedKmh, accuracy, 'GPS Sebenar');
-                },
-                (err) => {
-                    let msg = 'Gagal mendapatkan isyarat GPS.';
-                    if (err.code === err.PERMISSION_DENIED) msg = 'Kebenaran lokasi ditolak. Sila benarkan akses GPS.';
-                    showToast(msg, 'error');
-                    addLog(msg, 'error');
-                    updateStatusUI('Ralat GPS', 'bg-rose-500', 'text-rose-400');
-                },
-                {
-                    enableHighAccuracy: true,
-                    maximumAge: 0,
-                    timeout: 15000
-                }
-            );
+        tick();
+        timerId = setInterval(tick, intervalMs);
+      } else {
+        if (!('geolocation' in navigator)) {
+          logMsg('Pelayar tidak menyokong Geolocation.', true);
+          stopTracking();
+          return;
         }
+        logMsg('Meminta kebenaran GPS sebenar...');
+        let lastSent = 0;
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const now = Date.now();
+            if (now - lastSent < intervalMs) return;
+            lastSent = now;
+            const { latitude, longitude, speed, accuracy } = pos.coords;
+            const speedKmh = speed && speed > 0 ? Math.round(speed * 3.6) : 0;
+            sendLocation(latitude, longitude, speedKmh, accuracy);
+          },
+          (err) => {
+            logMsg(`Ralat GPS: ${err.message}`, true);
+          },
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+        );
+      }
+    }
 
-        function startSimulationMode(plate, driver) {
-            addLog('Mod Simulasi (Demo KL) aktif.', 'info');
-            showToast('Mod Simulasi KL diaktifkan', 'info');
+    async function stopTracking() {
+      isRunning = false;
+      btnStart.disabled = false;
+      btnStop.disabled = true;
+      livePillEl.textContent = 'OFFLINE';
+      livePillEl.className = 'text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
 
-            const sendSimTick = () => {
-                const start = klRoute[routeIdx];
-                const nextIdx = (routeIdx + 1) % klRoute.length;
-                const end = klRoute[nextIdx];
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      await releaseWakeLock();
+      logMsg('Penjejakan dihentikan.');
+    }
 
-                routeProgress += 0.2;
-                if (routeProgress >= 1) {
-                    routeProgress = 0;
-                    routeIdx = nextIdx;
-                }
-
-                const lat = start[0] + (end[0] - start[0]) * routeProgress;
-                const lng = start[1] + (end[1] - start[1]) * routeProgress;
-                const speedKmh = Math.floor(Math.random() * 25) + 45; // 45-70 km/j
-                const accuracy = Math.floor(Math.random() * 6) + 3; // 3-8 m
-
-                processLocationUpdate(plate, driver, lat, lng, speedKmh, accuracy, 'Simulasi KL');
-            };
-
-            sendSimTick();
-            simInterval = setInterval(sendSimTick, 2000);
-        }
-
-        function processLocationUpdate(plate, driver, lat, lng, speed, accuracy, source) {
-            pingCount++;
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('ms-MY', { hour12: false });
-
-            // Kemas kini UI Telemetri
-            updateStatusUI('Aktif (Live)', 'bg-emerald-400 animate-pulse', 'text-emerald-400');
-            document.getElementById('tel-speed').textContent = speed;
-            document.getElementById('tel-accuracy').textContent = accuracy;
-            document.getElementById('tel-coords').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-            document.getElementById('tel-pings').textContent = pingCount;
-            document.getElementById('tel-time').textContent = timeStr;
-
-            // Kemas kini Peta Mini
-            const latlng = [lat, lng];
-            deviceMarker.setLatLng(latlng);
-            accuracyCircle.setLatLng(latlng).setRadius(Math.max(10, accuracy));
-            miniMap.panTo(latlng, { animate: true, duration: 0.6 });
-
-            // Hantar data ke Firebase Cloud
-            const payload = {
-                deviceId: plate,
-                driver: driver,
-                lat: lat,
-                lng: lng,
-                speed: speed,
-                accuracy: accuracy,
-                battery: deviceBattery,
-                source: source,
-                status: speed > 2 ? 'Bergerak' : 'Berhenti',
-                updatedAt: now.toISOString(),
-                timestamp: Date.now()
-            };
-
-            broadcastLocation(payload);
-            addLog(`Ping #${pingCount} dihantar: ${lat.toFixed(5)}, ${lng.toFixed(5)} (${speed} km/j)`, 'success');
-        }
-
-        // ==========================================
-        // 4. SCREEN WAKE LOCK & BATTERY API
-        // ==========================================
-        async function requestWakeLock() {
-            if (!('wakeLock' in navigator)) {
-                showToast('Pelayar ini tidak menyokong Wake Lock API.', 'warning');
-                return;
-            }
-            try {
-                wakeLock = await navigator.wakeLock.request('screen');
-                addLog('Skrin dikunci hidup (Wake Lock aktif).', 'info');
-                wakeLock.addEventListener('release', () => {
-                    addLog('Wake Lock dilepaskan.', 'warning');
-                });
-            } catch (err) {
-                addLog('Wake Lock gagal diaktifkan: ' + err.message, 'error');
-            }
-        }
-
-        window.handleWakeLockToggle = async function(enabled) {
-            if (enabled) {
-                await requestWakeLock();
-            } else if (wakeLock) {
-                await wakeLock.release();
-                wakeLock = null;
-            }
-        };
-
-        window.handleSimToggle = function(enabled) {
-            isSimMode = enabled;
-            if (isTracking) {
-                stopTracking();
-                startTracking();
-            } else {
-                addLog(`Mod simulasi ${enabled ? 'diaktifkan' : 'dimatikan'}.`, 'info');
-            }
-        };
-
-        async function initBatteryAPI() {
-            if (!navigator.getBattery) return;
-            try {
-                const battery = await navigator.getBattery();
-                const updateBatteryUI = () => {
-                    deviceBattery = Math.round(battery.level * 100);
-                    document.getElementById('tel-battery').textContent = deviceBattery;
-                    const icon = document.getElementById('tel-battery-icon');
-                    if (battery.charging) {
-                        icon.className = 'fa-solid fa-battery-full text-cyan-400';
-                    } else if (deviceBattery > 50) {
-                        icon.className = 'fa-solid fa-battery-three-quarters text-emerald-400';
-                    } else if (deviceBattery > 20) {
-                        icon.className = 'fa-solid fa-battery-half text-amber-400';
-                    } else {
-                        icon.className = 'fa-solid fa-battery-quarter text-rose-400';
-                    }
-                };
-                updateBatteryUI();
-                battery.addEventListener('levelchange', updateBatteryUI);
-                battery.addEventListener('chargingchange', updateBatteryUI);
-            } catch (e) {}
-        }
-
-        // ==========================================
-        // 5. PEMBANTU ANTARA MUKA (UI HELPERS)
-        // ==========================================
-        function updateControlButtons(tracking) {
-            const btnStart = document.getElementById('btn-start');
-            const btnStop = document.getElementById('btn-stop');
-
-            if (tracking) {
-                btnStart.disabled = true;
-                btnStart.className = 'col-span-1 py-4 px-3 rounded-2xl bg-slate-800 border border-slate-700 text-slate-500 font-bold text-sm flex flex-col items-center justify-center gap-1.5 transition cursor-not-allowed';
-
-                btnStop.disabled = false;
-                btnStop.className = 'col-span-1 py-4 px-3 rounded-2xl bg-gradient-to-br from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 active:scale-[0.98] text-white font-bold text-sm shadow-xl shadow-rose-900/40 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer';
-            } else {
-                btnStart.disabled = false;
-                btnStart.className = 'col-span-1 py-4 px-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 active:scale-[0.98] text-white font-bold text-sm shadow-xl shadow-emerald-900/40 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer';
-
-                btnStop.disabled = true;
-                btnStop.className = 'col-span-1 py-4 px-3 rounded-2xl bg-slate-800 border border-slate-700 text-slate-500 font-bold text-sm flex flex-col items-center justify-center gap-1.5 transition cursor-not-allowed';
-            }
-        }
-
-        function updateStatusUI(text, dotClass, textClass) {
-            document.getElementById('status-text').textContent = text;
-            document.getElementById('status-text').className = textClass;
-            document.getElementById('status-dot').className = `w-2 h-2 rounded-full ${dotClass}`;
-        }
-
-        window.addLog = function(message, type = 'info') {
-            const container = document.getElementById('log-container');
-            const time = new Date().toLocaleTimeString('ms-MY', { hour12: false });
-            let color = 'text-slate-300';
-            if (type === 'success') color = 'text-emerald-400';
-            if (type === 'warning') color = 'text-amber-400';
-            if (type === 'error') color = 'text-rose-400';
-
-            const row = document.createElement('div');
-            row.className = 'flex gap-2 leading-snug';
-            row.innerHTML = `<span class="text-slate-500 shrink-0">[${time}]</span><span class="${color}">${message}</span>`;
-            container.prepend(row);
-        };
-
-        window.clearLogs = function() {
-            document.getElementById('log-container').innerHTML = '';
-        };
-
-        window.showToast = function(msg, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const el = document.createElement('div');
-            let style = 'bg-slate-900 border-slate-600 text-white';
-            if (type === 'success') style = 'bg-slate-900 border-emerald-500/60 text-emerald-200';
-            if (type === 'warning') style = 'bg-slate-900 border-amber-500/60 text-amber-200';
-            if (type === 'error') style = 'bg-slate-900 border-rose-500/60 text-rose-200';
-
-            el.className = `px-4 py-2.5 rounded-xl border shadow-2xl text-xs font-medium text-center transition-all duration-300 ${style}`;
-            el.textContent = msg;
-            container.appendChild(el);
-            setTimeout(() => {
-                el.style.opacity = '0';
-                setTimeout(() => el.remove(), 300);
-            }, 3200);
-        };
-
-        // Inisialisasi apabila halaman siap dimuatkan
-        window.addEventListener('DOMContentLoaded', () => {
-            loadSavedIdentity();
-            initMiniMap();
-            initBatteryAPI();
-            initCloud();
-            addLog('GPS Tracker Client bersedia. Sila tekan MULA JEJAK (LIVE).', 'info');
-        });
-    </script>
+    btnStart.addEventListener('click', startTracking);
+    btnStop.addEventListener('click', stopTracking);
+  </script>
 </body>
 </html>
