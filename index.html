@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ms" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Live Tracking Kenderaan GPS — Papan Pemuka Admin</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              850: '#151e2e',
+              900: '#0f172a',
+              950: '#080d17',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #080d17;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      background-color: #0f172a;
+      z-index: 1;
+    }
+    .leaflet-container {
+      background: #0f172a !important;
+      font-family: inherit;
+    }
+    .vehicle-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.3s ease;
+    }
+    .pulse-ring {
+      position: absolute;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.5); opacity: 0.9; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- Header -->
+  <header class="h-14 bg-slate-900/95 border-b border-slate-800 px-4 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+        <i data-lucide="radar" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
+          GPS Live Tracker <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">Admin Hub</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+          <span id="firebase-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="firebase-status-text">Menyambung ke Firebase Live...</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="openFindHubModal()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 flex items-center gap-1.5 transition">
+        <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+        Sambung Find Hub
+      </button>
+      <button onclick="toggleSimulation()" id="btn-sim" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 transition">
+        <i data-lucide="play" class="w-3.5 h-3.5"></i>
+        <span>Simulasi Demo</span>
+      </button>
+      <button onclick="trackMyDevice()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+        <i data-lucide="navigation" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span class="hidden sm:inline">GPS Peranti Ini</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Left Sidebar: Senarai Kenderaan & Client Live -->
+    <aside class="w-80 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-10">
+      <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <i data-lucide="car" class="w-3.5 h-3.5"></i>
+          Kenderaan & Client (<span id="vehicle-count">0</span>)
+        </h2>
+        <span class="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+          Auto-Sync
+        </span>
+      </div>
+
+      <div id="vehicle-list" class="flex-1 overflow-y-auto p-2.5 space-y-2">
+        <!-- Populated by JS -->
+        <div class="text-center py-8 text-slate-500 text-xs">
+          Memuatkan data kenderaan...
+        </div>
+      </div>
+
+      <!-- Footer Log Aktiviti Ringkas -->
+      <div class="h-36 border-t border-slate-800 bg-slate-950/60 flex flex-col shrink-0">
+        <div class="px-3 py-1.5 border-b border-slate-800/80 text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>Log Aktiviti</span>
+          <button onclick="document.getElementById('activity-log').innerHTML=''" class="hover:text-slate-200">Padam</button>
+        </div>
+        <div id="activity-log" class="flex-1 overflow-y-auto px-3 py-1.5 space-y-1 text-[11px] font-mono text-slate-400">
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Area -->
+    <main class="flex-1 relative">
+      <div id="map"></div>
+
+      <!-- Map Layer Switcher -->
+      <div class="absolute top-3 left-3 z-[400] bg-slate-900/90 backdrop-blur border border-slate-700 rounded-lg p-1 flex gap-1 shadow-lg">
+        <button onclick="switchLayer('dark')" id="layer-dark" class="px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white transition">Esri Dark</button>
+        <button onclick="switchLayer('street')" id="layer-street" class="px-2.5 py-1 text-[11px] font-medium rounded text-slate-300 hover:bg-slate-800 transition">Esri Street</button>
+        <button onclick="switchLayer('satellite')" id="layer-satellite" class="px-2.5 py-1 text-[11px] font-medium rounded text-slate-300 hover:bg-slate-800 transition">Satelit</button>
+      </div>
+
+      <!-- Selected Vehicle Telemetry Card -->
+      <div id="telemetry-card" class="hidden absolute bottom-4 right-4 z-[400] w-72 bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl p-4 shadow-2xl">
+        <div class="flex items-start justify-between mb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 id="tel-name" class="text-sm font-bold text-white">-</h3>
+              <span id="tel-badge" class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">LIVE</span>
+            </div>
+            <p id="tel-id" class="text-[11px] text-slate-400 font-mono">-</p>
+          </div>
+          <button onclick="closeTelemetry()" class="text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2">
+            <span class="text-[10px] text-slate-400 block">Kelajuan</span>
+            <span id="tel-speed" class="font-bold text-emerald-400 text-sm">0 km/j</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2">
+            <span class="text-[10px] text-slate-400 block">Bateri</span>
+            <span id="tel-battery" class="font-bold text-sky-400 text-sm">-</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 col-span-2">
+            <span class="text-[10px] text-slate-400 block">Koordinat GPS</span>
+            <span id="tel-coords" class="font-mono text-slate-200 text-[11px]">-</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 col-span-2 flex justify-between items-center">
+            <div>
+              <span class="text-[10px] text-slate-400 block">Kemaskini Terakhir</span>
+              <span id="tel-updated" class="text-[11px] text-slate-300">-</span>
+            </div>
+            <a id="tel-gmaps" href="#" target="_blank" class="text-[10px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700">
+              Buka Maps
+            </a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Integrasi Google Find Hub -->
+  <div id="findhub-modal" class="hidden fixed inset-0 z-[1000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="locate-fixed" class="w-5 h-5 text-blue-400"></i>
+          Integrasi Google Find Hub
+        </h3>
+        <button onclick="closeFindHubModal()" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-4">
+        Atas faktor keselamatan & privasi Google, koordinat peranti daripada Find Hub tidak didedahkan melalui API awam. Anda boleh tampal koordinat atau pautan Google Maps di bawah untuk memaparkan lokasi tersebut terus ke peta ini.
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">Nama Tag / Peranti</label>
+          <input id="fh-name" type="text" placeholder="Contoh: Kunci Kereta (Find Hub)" class="w-full px-3 py-2 text-xs rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500">
+        </div>
+        <div>
+          <label class="text-[11px] text-slate-400 block mb-1">Koordinat (lat, lng) atau Pautan Google Maps</label>
+          <input id="fh-input" type="text" placeholder="Contoh: 3.1390, 101.6869" class="w-full px-3 py-2 text-xs rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-blue-500">
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <a href="https://www.google.com/android/find/" target="_blank" class="text-xs text-blue-400 hover:underline flex items-center gap-1">
+            Buka Find Hub Rasmi <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+          <button onclick="importFindHub()" class="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition">
+            Import ke Peta
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK (Modular v10) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // GANTIKAN konfigurasi ini dengan konfigurasi projek Firebase anda jika menggunakan projek sendiri
+    const firebaseConfig = {
+    apiKey: "AIzaSyDZ_YU0cceD-ITA87X9UyfibnBoeW4_bjQ",
+    authDomain: "frttracking-e3b19.firebaseapp.com",
+    projectId: "frttracking-e3b19",
+    storageBucket: "frttracking-e3b19.firebasestorage.app",
+    messagingSenderId: "605282667999",
+    appId: "1:605282667999:web:3fb992657a3e16689ac86a",
+    measurementId: "G-DWZ5XNN5VN"
+  };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+
+      // Mendengar koleksi 'vehicles' yang dikemas kini oleh client.html secara live
+      onSnapshot(collection(db, "vehicles"), (snapshot) => {
+        document.getElementById('firebase-status-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
+        document.getElementById('firebase-status-text').innerText = "Firebase Live Disambungkan";
+
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+          if (data.lat && data.lng) {
+            window.upsertVehicle({
+              id: doc.id,
+              name: data.name || `Client ${doc.id}`,
+              lat: Number(data.lat),
+              lng: Number(data.lng),
+              speed: data.speed || 0,
+              battery: data.battery !== undefined ? `${data.battery}%` : 'N/A',
+              source: 'LIVE',
+              updatedAt: data.updatedAt ? new Date(data.updatedAt.seconds ? data.updatedAt.seconds * 1000 : data.updatedAt) : new Date()
+            });
+          }
+        });
+      }, (error) => {
+        document.getElementById('firebase-status-dot').className = "w-2 h-2 rounded-full bg-amber-400";
+        document.getElementById('firebase-status-text').innerText = "Mod Tempatan / Demo (Konfigurasi Firebase diperlukan)";
+        window.addLog("Info: Menggunakan mod simulasi tempatan.");
+      });
+    } catch (e) {
+      document.getElementById('firebase-status-dot').className = "w-2 h-2 rounded-full bg-amber-400";
+      document.getElementById('firebase-status-text').innerText = "Mod Tempatan / Demo";
+    }
+  </script>
+
+  <!-- Main Map & App Logic -->
+  <script>
+    lucide.createIcons();
+
+    // Inisialisasi Peta Leaflet (Berpusat di Kuala Lumpur)
+    const map = L.map('map', { zoomControl: false }).setView([3.1390, 101.6869], 13);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    // Lapisan Peta Esri (Stabil & Mesra iframe, elak ralat Access Blocked)
+    const layers = {
+      dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 16
+      }),
+      street: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      }),
+      satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      })
+    };
+
+    let currentLayer = layers.dark.addTo(map);
+
+    function switchLayer(name) {
+      map.removeLayer(currentLayer);
+      currentLayer = layers[name].addTo(map);
+      ['dark', 'street', 'satellite'].forEach(k => {
+        const btn = document.getElementById('layer-' + k);
+        btn.className = k === name
+          ? 'px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white transition'
+          : 'px-2.5 py-1 text-[11px] font-medium rounded text-slate-300 hover:bg-slate-800 transition';
+      });
+    }
+
+    // Pengurusan Data Kenderaan
+    const vehicles = {};
+    const markers = {};
+    const trails = {};
+    let selectedId = null;
+    let simTimer = null;
+
+    function addLog(msg) {
+      const log = document.getElementById('activity-log');
+      const time = new Date().toLocaleTimeString('ms-MY', { hour12: false });
+      const div = document.createElement('div');
+      div.innerHTML = `<span class="text-slate-600">[${time}]</span> ${msg}`;
+      log.prepend(div);
+    }
+    window.addLog = addLog;
+
+    function createIcon(source, color) {
+      return L.divIcon({
+        className: 'vehicle-marker',
+        html: `
+          <div class="relative flex items-center justify-center">
+            <div class="pulse-ring" style="background:${color}33; border: 1.5px solid ${color};"></div>
+            <div class="w-4 h-4 rounded-full border-2 border-white shadow-lg" style="background:${color};"></div>
+          </div>
+        `,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+    }
+
+    function upsertVehicle(v) {
+      const isNew = !vehicles[v.id];
+      vehicles[v.id] = v;
+
+      const color = v.source === 'LIVE' ? '#10b981' : (v.source === 'FINDHUB' ? '#3b82f6' : '#f59e0b');
+
+      if (!markers[v.id]) {
+        markers[v.id] = L.marker([v.lat, v.lng], { icon: createIcon(v.source, color) }).addTo(map);
+        markers[v.id].on('click', () => selectVehicle(v.id));
+        trails[v.id] = L.polyline([[v.lat, v.lng]], { color, weight: 2.5, opacity: 0.65, dashArray: '4 4' }).addTo(map);
+        addLog(`Peranti baharu dikesan: <span class="text-white">${v.name}</span>`);
+      } else {
+        markers[v.id].setLatLng([v.lat, v.lng]);
+        trails[v.id].addLatLng([v.lat, v.lng]);
+        const pts = trails[v.id].getLatLngs();
+        if (pts.length > 30) trails[v.id].setLatLngs(pts.slice(-30));
+      }
+
+      renderList();
+      if (selectedId === v.id) updateTelemetry(v);
+    }
+    window.upsertVehicle = upsertVehicle;
+
+    function renderList() {
+      const list = document.getElementById('vehicle-list');
+      const keys = Object.keys(vehicles);
+      document.getElementById('vehicle-count').innerText = keys.length;
+
+      if (keys.length === 0) {
+        list.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs">Tiada kenderaan aktif. Tekan "Simulasi Demo" atau buka client.html.</div>`;
+        return;
+      }
+
+      list.innerHTML = keys.map(id => {
+        const v = vehicles[id];
+        const active = selectedId === id;
+        const badgeClass = v.source === 'LIVE'
+          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+          : (v.source === 'FINDHUB' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-amber-500/20 text-amber-400 border-amber-500/30');
+
+        return `
+          <button onclick="selectVehicle('${v.id}')" class="w-full text-left p-2.5 rounded-lg border transition ${active ? 'bg-slate-800 border-emerald-500/50' : 'bg-slate-950/50 border-slate-800 hover:border-slate-700'}">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-white truncate">${v.name}</span>
+              <span class="text-[9px] px-1.5 py-0.5 rounded font-bold border ${badgeClass}">${v.source}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>${v.speed} km/j</span>
+              <span class="font-mono text-[10px]">${v.lat.toFixed(4)}, ${v.lng.toFixed(4)}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectVehicle(id) {
+      selectedId = id;
+      const v = vehicles[id];
+      if (!v) return;
+      map.panTo([v.lat, v.lng], { animate: true, duration: 0.5 });
+      updateTelemetry(v);
+      renderList();
+    }
+
+    function updateTelemetry(v) {
+      document.getElementById('telemetry-card').classList.remove('hidden');
+      document.getElementById('tel-name').innerText = v.name;
+      document.getElementById('tel-id').innerText = `ID: ${v.id}`;
+      document.getElementById('tel-badge').innerText = v.source;
+      document.getElementById('tel-speed').innerText = `${v.speed} km/j`;
+      document.getElementById('tel-battery').innerText = v.battery || 'N/A';
+      document.getElementById('tel-coords').innerText = `${v.lat.toFixed(6)}, ${v.lng.toFixed(6)}`;
+      document.getElementById('tel-updated').innerText = v.updatedAt ? v.updatedAt.toLocaleTimeString('ms-MY') : 'Baru sahaja';
+      document.getElementById('tel-gmaps').href = `https://www.google.com/maps?q=${v.lat},${v.lng}`;
+    }
+
+    function closeTelemetry() {
+      selectedId = null;
+      document.getElementById('telemetry-card').classList.add('hidden');
+      renderList();
+    }
+
+    // Simulasi Demo Kenderaan di Kuala Lumpur
+    function toggleSimulation() {
+      const btn = document.getElementById('btn-sim');
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Simulasi Demo</span>`;
+        btn.classList.replace('bg-rose-600', 'bg-emerald-600');
+        addLog("Simulasi demo dihentikan.");
+      } else {
+        if (!vehicles['DEMO-01']) {
+          upsertVehicle({ id: 'DEMO-01', name: 'Honda Civic (WXX 4821)', lat: 3.1412, lng: 101.6865, speed: 42, battery: '100%', source: 'DEMO', updatedAt: new Date() });
+          upsertVehicle({ id: 'DEMO-02', name: 'Toyota Hilux (VBT 1109)', lat: 3.1335, lng: 101.6940, speed: 55, battery: '88%', source: 'DEMO', updatedAt: new Date() });
+        }
+        simTimer = setInterval(() => {
+          ['DEMO-01', 'DEMO-02'].forEach(id => {
+            const v = vehicles[id];
+            upsertVehicle({
+              ...v,
+              lat: v.lat + (Math.random() - 0.48) * 0.0012,
+              lng: v.lng + (Math.random() - 0.48) * 0.0012,
+              speed: Math.floor(25 + Math.random() * 55),
+              updatedAt: new Date()
+            });
+          });
+        }, 2000);
+        btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5"></i><span>Henti Simulasi</span>`;
+        btn.classList.replace('bg-emerald-600', 'bg-rose-600');
+        addLog("Simulasi demo dimulakan.");
+      }
+      lucide.createIcons();
+    }
+
+    // Jejak Lokasi Peranti Semasa (Geolocation API)
+    function trackMyDevice() {
+      if (!navigator.geolocation) return alert('Pelayar tidak menyokong Geolocation.');
+      addLog("Meminta lokasi GPS peranti...");
+      navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude, longitude, speed } = pos.coords;
+        upsertVehicle({
+          id: 'THIS-DEVICE',
+          name: 'Peranti Ini (GPS Sebenar)',
+          lat: latitude,
+          lng: longitude,
+          speed: speed ? Math.round(speed * 3.6) : 0,
+          battery: '100%',
+          source: 'LIVE',
+          updatedAt: new Date()
+        });
+        selectVehicle('THIS-DEVICE');
+      }, err => {
+        alert('Gagal mendapatkan lokasi: ' + err.message);
+      });
+    }
+
+    // Modal Find Hub
+    function openFindHubModal() { document.getElementById('findhub-modal').classList.remove('hidden'); }
+    function closeFindHubModal() { document.getElementById('findhub-modal').classList.add('hidden'); }
+    function importFindHub() {
+      const name = document.getElementById('fh-name').value.trim() || 'Peranti Find Hub';
+      const raw = document.getElementById('fh-input').value.trim();
+      const match = raw.match(/(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/);
+      if (!match) return alert('Format tidak sah. Masukkan contoh: 3.1390, 101.6869');
+      const lat = parseFloat(match[1]);
+      const lng = parseFloat(match[2]);
+      const id = 'FH-' + Math.floor(100 + Math.random() * 900);
+      upsertVehicle({ id, name, lat, lng, speed: 0, battery: 'Find Hub', source: 'FINDHUB', updatedAt: new Date() });
+      selectVehicle(id);
+      closeFindHubModal();
+      addLog(`Lokasi Find Hub diimport: <span class="text-blue-400">${name}</span>`);
+    }
+
+    // Mula dengan 1 contoh kenderaan awal supaya peta tidak kosong
+    upsertVehicle({
+      id: 'DEMO-01',
+      name: 'Honda Civic (WXX 4821)',
+      lat: 3.1412,
+      lng: 101.6865,
+      speed: 0,
+      battery: '100%',
+      source: 'DEMO',
+      updatedAt: new Date()
+    });
+    addLog("Sistem sedia. Peta Esri Dark Gray dimuatkan.");
+  </script>
+</body>
+</html>
