@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sistem Live Tracking Kenderaan GPS — Papan Pemuka Admin</title>
+  <title>Live Tracking FRT Position — Admin</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -80,7 +80,7 @@
       </div>
       <div class="truncate">
         <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-2">
-          GPS Live Tracker <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">Admin Hub</span>
+          FRT Live Tracker <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">Admin Hub</span>
         </h1>
         <p class="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
           <span id="firebase-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
@@ -114,7 +114,7 @@
       </button>
       <button onclick="trackMyDevice()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
         <i data-lucide="navigation" class="w-3.5 h-3.5 text-sky-400"></i>
-        <span class="hidden sm:inline">GPS Peranti Ini</span>
+        <span class="hidden sm:inline">Lock My Location</span>
       </button>
     </div>
   </header>
@@ -532,8 +532,8 @@
         addLog("Simulasi demo dihentikan.");
       } else {
         if (!vehicles['DEMO-01']) {
-          upsertVehicle({ id: 'DEMO-01', name: 'Honda Civic (WXX 4821)', lat: 3.1412, lng: 101.6865, speed: 42, battery: '100%', source: 'DEMO', updatedAt: new Date() });
-          upsertVehicle({ id: 'DEMO-02', name: 'Toyota Hilux (VBT 1109)', lat: 3.1335, lng: 101.6940, speed: 55, battery: '88%', source: 'DEMO', updatedAt: new Date() });
+          upsertVehicle({ id: 'DEMO-01', name: 'EMRS (BMU 4210)', lat: 3.1412, lng: 101.6865, speed: 42, battery: '100%', source: 'DEMO', updatedAt: new Date() });
+          upsertVehicle({ id: 'DEMO-02', name: 'Toyota Hilux (WA 1534)', lat: 3.1335, lng: 101.6940, speed: 55, battery: '88%', source: 'DEMO', updatedAt: new Date() });
         }
         simTimer = setInterval(() => {
           ['DEMO-01', 'DEMO-02'].forEach(id => {
